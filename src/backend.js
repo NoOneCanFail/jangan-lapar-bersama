@@ -138,7 +138,7 @@ function demoExample() {
       { id: uid(), dish_id: "rendang", portions: 1, frozen_on: "2026-11-17" },
       { id: uid(), dish_id: "dhal", portions: 1, frozen_on: "2026-11-10" },
     ],
-    inbox: { koch: [{ t: "Neuer Wunsch für diese Woche: Kari Ikan", at: "Mo, 18:04" }], esser: [] },
+    inbox: { koch: [{ t: "Neue Anfrage: Kari Ikan. Bitte bis nächste Woche vorkochen.", at: "Mo, 18:04" }], esser: [] },
   };
 }
 
@@ -161,16 +161,16 @@ export function demoBackend() {
     readInbox(i) { s.inbox[s.role].splice(i, 1); commit(); },
     reset(empty) { s = demoExample(); if (empty) { s.queue = []; s.freezer = []; s.inbox = { koch: [], esser: [] }; } commit(); },
 
-    async addWish(dishId) { if (s.queue.length >= 12) fail("Höchstens 12 Wünsche gleichzeitig."); s.queue.push({ id: uid(), kind: "dish", dish_id: dishId }); commit(); },
+    async addWish(dishId) { if (s.queue.length >= 12) fail("Höchstens 12 Anfragen gleichzeitig."); s.queue.push({ id: uid(), kind: "dish", dish_id: dishId }); commit(); },
     async addSurprise(picks) { s.queue.push({ id: uid(), kind: "surprise", picks, chosen_dish_id: null }); commit(); },
     async removeWish(id) {
-      if (head()?.id === id && s.week.status !== "gewuenscht") fail("Für diese Woche ist schon eingekauft.");
+      if (head()?.id === id && s.week.status !== "gewuenscht") fail("Dafür ist schon eingekauft.");
       s.queue = s.queue.filter(w => w.id !== id); commit();
     },
     async chooseSurprise(id, dishId) { const w = s.queue.find(x => x.id === id); if (w) w.chosen_dish_id = dishId; commit(); },
     async setWeek(patch) { Object.assign(s.week, patch); commit(); },
     async handover() {
-      const w = head() || fail("Kein Wunsch für diese Woche.");
+      const w = head() || fail("Keine offene Anfrage.");
       const dish = (w.kind === "dish" ? w.dish_id : w.chosen_dish_id) || fail("Erst ein Gericht für die Überraschung auswählen.");
       s.freezer.unshift({ id: uid(), dish_id: dish, portions: PORTIONS, frozen_on: today() });
       s.queue.shift(); s.week = { status: "gewuenscht", side_on: true, checked: {} }; commit(); return dish;

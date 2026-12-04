@@ -30,7 +30,7 @@ export function ranked(picks) {
     .sort((a, b) => b.s - a.s || a.d.min - b.d.min);
 }
 
-/** Einkaufsmengen für eine Woche (ein Gericht, 5 Portionen), optional mit Beilage. */
+/** Einkaufsmengen für ein Gericht (5 Portionen), optional mit Beilage. */
 export function needs(d, sideOn) {
   const t = { ...d.ing };
   const side = SIDES[d.side];
@@ -76,9 +76,10 @@ export function expiryDate(dishId, frozenOn) {
 export const shortDate = d => (d instanceof Date ? d : new Date(d + "T12:00:00"))
   .toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
 
-export const weekLabel = i => i === 0 ? "Diese Woche" : i === 1 ? "Nächste Woche" : `In ${i} Wochen`;
+/** Platz in der Reihe der Anfragen: die erste wird als Nächstes gekocht. */
+export const queueLabel = i => i === 0 ? "Als Nächstes" : `Nr. ${i + 1}`;
 
-/** Gericht eines Wunsches (bei Überraschung erst nach Auswahl). Unbekannte IDs → null. */
+/** Gericht einer Anfrage (bei Überraschung erst nach Auswahl). Unbekannte IDs → null. */
 export const wishDish = w => BY[w.kind === "dish" ? w.dish_id : w.chosen_dish_id] || null;
 
 export const freezerCount = items => items.reduce((a, f) => a + f.portions, 0);

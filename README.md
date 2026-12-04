@@ -2,8 +2,8 @@
 
 *„Nicht hungern, zusammen“* – eine kleine App fürs Vorkochen zu zweit.
 
-- **Eine Person wünscht sich** jede Woche ein Gericht (aus 65 halal/vegetarischen/Fisch-Gerichten oder über Zutaten).
-- **Die andere Person kocht**: Sie bekommt eine Push-Nachricht, eine Einkaufsliste nach EDEKA-Gängen und das Rezept für 5 Portionen.
+- **Eine Person fragt ein Gericht an**, wann immer sie Nachschub braucht (aus 65 halal/vegetarischen/Fisch-Gerichten oder über Zutaten).
+- **Die andere Person kocht es bis zur nächsten Woche vor**: Sie bekommt eine Push-Nachricht, eine Einkaufsliste nach EDEKA-Gängen und das Rezept für 5 Portionen.
 - Nach der Übergabe landen die 5 Boxen automatisch im **Gefrierfach-Bestand**. Die essende Person tippt nur „1 genommen“.
 
 Läuft als Web-App auf Android und iPhone (zum Home-Bildschirm hinzufügen), ohne App Store.
@@ -73,7 +73,7 @@ Wenn beide gekoppelt sind: **Actions → „Supabase einrichten“ → Run workf
 | Login-Sitzung | Liegt wie bei Supabase-Web-Apps üblich im Browser-Speicher. Schutz davor sind die strenge CSP, durchgehendes Escaping und nur eine Fremdbibliothek. |
 | GitHub-Workflows | Actions auf feste Commit-Hashes gepinnt, Dependabot mit 14 Tagen Wartezeit, Setup-Job ohne fremde npm-Pakete außer der Supabase-CLI. Der Supabase-Token wird nur für die Einrichtung gebraucht und danach gelöscht. |
 | Eingaben | Gerichte-IDs, Texte und Mengen werden in der Datenbank begrenzt. Alles wird beim Anzeigen escaped. |
-| Gespeicherte Daten | E-Mail-Adresse, Wünsche, Wochenstatus, Gefrierfach, Push-Abo. Keine Namen, keine Adressen. |
+| Gespeicherte Daten | E-Mail-Adresse, Anfragen, Kochstatus, Gefrierfach, Push-Abo. Keine Namen, keine Adressen. |
 | Abhängigkeiten | Nur `@supabase/supabase-js` in der App. Versionen fest gepinnt, `npm audit` ohne Befund. |
 
 ## Entwicklung

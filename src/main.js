@@ -1,11 +1,11 @@
 import "./style.css";
 import ICON_SVG from "../public/icons/icon.svg?raw";
 
-// Erinnerung, wenn noch kein Gericht gewählt ist (Wunsch der Nutzerin/des Nutzers: genau dieser Text).
+// Erinnerung, die die kochende Person schicken kann, wenn gerade keine Anfrage da ist (genau dieser Text gewünscht).
 const REMINDER = "Give food";
 import { AISLES, CUISINES, TYPES, SIDES, DISHES, BY, ING, PICKS, SOUPS, mainIng } from "./data.js";
 import {
-  esc, ranked, shoppingGroups, fmt, packHint, expiryDate, shortDate, weekLabel, wishDish,
+  esc, ranked, shoppingGroups, fmt, packHint, expiryDate, shortDate, queueLabel, wishDish,
   freezerCount, freeSlots, validEmail, cleanPairCode, prettyPairCode, PORTIONS, FREEZER_CAP, HEAT,
 } from "./logic.js";
 import { isDemo, supabaseBackend, demoBackend, friendly } from "./backend.js";
@@ -199,7 +199,7 @@ function settingsScreen() {
         : "Chrome: Menü (⋮) oben rechts, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“."}</p></div>` : ""}
       <div class="card"><h3>Konto</h3><p class="muted">${esc(ui.member?.email || "")} · ${role() === "koch" ? "kocht" : "wünscht sich das Essen"}</p>
         ${api.demo ? "" : `<button class="ghost full" id="logout">Abmelden</button>`}</div>
-      <div class="card"><h3>Datenschutz</h3><p class="muted">Gespeichert werden nur eure E-Mail-Adressen, Wünsche, der Wochenstatus und das Gefrierfach, auf Servern in Frankfurt. Niemand außer euch beiden kann sie sehen.</p></div>
+      <div class="card"><h3>Datenschutz</h3><p class="muted">Gespeichert werden nur eure E-Mail-Adressen, Anfragen, der Kochstatus und das Gefrierfach, auf Servern in Frankfurt. Niemand außer euch beiden kann sie sehen.</p></div>
     </div>
     <button class="ghost full" id="back-app">Zurück</button>
   </div>`;
@@ -253,17 +253,17 @@ function overview() {
   const st = { gewuenscht: "Wartet auf Einkauf", eingekauft: "Wird gekocht", gekocht: "Fertig, wird übergeben" }[week().status];
   const q = queue();
   return `${freezerBlock()}
-  <div class="h2"><h2>Meine Wünsche</h2><small>1 Gericht pro Woche</small></div>
+  <div class="h2"><h2>Meine Anfragen</h2><small>der Reihe nach</small></div>
   ${q.length ? `<div class="list">${q.map((w, i) => {
     const d = wishDish(w), lk = i === 0 && locked();
     return `<div class="row" style="--sauce:${d ? d.sauce : "var(--kunyit)"}">
-      <span class="wk ${i === 0 ? "now" : ""}">${weekLabel(i)}</span>
+      <span class="wk ${i === 0 ? "now" : ""}">${queueLabel(i)}</span>
       <span class="bowl ${w.kind === "surprise" && !d ? "stripe" : ""}"></span>
       <span class="txt"><b>${d ? esc(d.name) : "Überraschung"}</b><span class="s">${w.kind === "surprise" ? `Etwas mit ${esc((w.picks || []).join(" + "))}${d ? "" : " · Koch wählt"}` : esc(d?.de || "")}${i === 0 ? ` · ${st}` : ""}</span></span>
-      ${lk ? `<span class="lock">fest</span>` : `<button class="x" data-del="${w.id}" aria-label="Wunsch entfernen">×</button>`}</div>`;
+      ${lk ? `<span class="lock">fest</span>` : `<button class="x" data-del="${w.id}" aria-label="Anfrage zurückziehen">×</button>`}</div>`;
   }).join("")}</div>`
-  : `<div class="empty"><b>Noch kein Wunsch</b>Such dir ein Gericht für diese Woche aus.</div>`}
-  <div style="margin-top:10px"><button class="add" data-tab="gerichte">+ Gericht wünschen</button></div>`;
+  : `<div class="empty"><b>Keine offene Anfrage</b>Frag ein Gericht an, wenn du Nachschub brauchst.</div>`}
+  <div style="margin-top:10px"><button class="add" data-tab="gerichte">+ Gericht anfragen</button></div>`;
 }
 
 function dishCard(d) {
@@ -281,7 +281,7 @@ function dishGrid() {
     || (ui.filter === "Halal-Fleisch" && d.type === "halal") || (ui.filter === "Mild" && d.heat <= 1)
     || (ui.filter === "Suppen" && SOUPS.includes(d.id));
   const n = DISHES.filter(ok).length;
-  return `<p class="hint">Tippe ein Gericht an, um zu sehen, was es ist, und es dir zu wünschen. ${n} Gerichte.</p>
+  return `<p class="hint">Tippe ein Gericht an, um zu sehen, was es ist, und es anzufragen. ${n} Gerichte.</p>
   <div class="filters">${f.map(t => `<button data-filter="${t}" aria-pressed="${ui.filter === t}">${t}</button>`).join("")}</div>
   ${Object.entries(CUISINES).map(([k, label]) => {
     const l = DISHES.filter(d => d.cu === k && ok(d));
@@ -298,7 +298,7 @@ function ingredientPick() {
       const i = qIndex(d.id);
       return `<button class="row" data-info="${d.id}" aria-pressed="${i >= 0}" style="--sauce:${d.sauce}">
         <span class="bowl"></span><span class="txt"><b>${esc(d.name)}</b><span class="s">${esc(d.de)} · ${s === ui.picked.length ? "passt genau" : `passt zu ${s} von ${ui.picked.length}`}</span></span>
-        <span class="type ${d.type}">${i >= 0 ? "gewünscht" : "+"}</span></button>`;
+        <span class="type ${d.type}">${i >= 0 ? "angefragt" : "+"}</span></button>`;
     }).join("")}</div>` : `<div class="empty"><b>Keine Treffer</b>Nimm eine Zutat weg.</div>`}
     <button class="surprise" id="surprise">Koch soll entscheiden: „Etwas mit ${esc(ui.picked.join(" + "))}“</button>`
   : `<div class="empty"><b>Noch nichts gewählt</b>Wähle oben, dann siehst du passende Gerichte.</div>`}`;
@@ -314,9 +314,9 @@ function sheetHTML(d) {
     <div><div class="lbl">Hauptzutaten</div><div class="ing">${mainIng(d).map(n => `<span>${esc(n)}</span>`).join("")}</div></div>
     <div class="freeze"><b>Aus dem Gefrierfach:</b> ${esc(d.freeze)}</div>
     ${role() === "esser" ? `<div class="actions">
-      ${lk ? `<button class="cta" disabled><span>Schon eingekauft für diese Woche</span></button>`
-        : i >= 0 ? `<button class="ghost full" id="sh-wish">Wunsch entfernen (${weekLabel(i)})</button>`
-        : `<button class="cta" id="sh-wish"><span>Wünschen</span><span class="pill">${weekLabel(pos)}</span></button>`}
+      ${lk ? `<button class="cta" disabled><span>Dafür ist schon eingekauft</span></button>`
+        : i >= 0 ? `<button class="ghost full" id="sh-wish">Anfrage zurückziehen</button>`
+        : `<button class="cta" id="sh-wish"><span>Anfragen</span><span class="pill">${pos === 0 ? "als Nächstes" : `Nr. ${pos + 1}`}</span></button>`}
       <button class="link" id="sh-close">Schließen</button></div>` : `<button class="link" id="sh-close">Schließen</button>`}
   </div></div>`;
 }
@@ -324,14 +324,14 @@ function sheetHTML(d) {
 /* ---------- Kochende Person ---------- */
 function cook() {
   const q = queue(), w = q[0];
-  if (!w) return `<div class="empty" style="margin-top:6px"><b>Noch kein Wunsch für diese Woche</b>Im Gefrierfach sind ${freezerCount(freezer())} Boxen.<button class="ghost" id="nudge">„Give food“ senden senden</button></div>`;
+  if (!w) return `<div class="empty" style="margin-top:6px"><b>Gerade keine Anfrage</b>Im Gefrierfach sind ${freezerCount(freezer())} Boxen.<button class="ghost" id="nudge">„Give food“ senden senden</button></div>`;
   const d = wishDish(w);
-  const steps = ["gewuenscht", "eingekauft", "gekocht"], L = { gewuenscht: "Gewünscht", eingekauft: "Eingekauft", gekocht: "Gekocht" };
+  const steps = ["gewuenscht", "eingekauft", "gekocht"], L = { gewuenscht: "Angefragt", eingekauft: "Eingekauft", gekocht: "Gekocht" };
   const si = steps.indexOf(week().status);
-  const next = q.slice(1).map((x, i) => `${weekLabel(i + 1)}: ${esc(wishDish(x)?.name || "Überraschung")}`).join(" · ");
+  const next = q.slice(1).map(x => esc(wishDish(x)?.name || "Überraschung")).join(", ");
   if (!d) {
     const opts = ranked(w.picks || []).slice(0, 3);
-    return `<div class="note"><b>Überraschungs-Wunsch für diese Woche</b><span>Etwas mit ${esc((w.picks || []).join(" + "))}. Such eins aus:</span>
+    return `<div class="note"><b>Überraschungs-Anfrage</b><span>Etwas mit ${esc((w.picks || []).join(" + "))}. Such eins aus:</span>
       <div class="opts">${opts.map(({ d }) => `<button data-choose="${w.id}" data-dish="${d.id}">${esc(d.name)}</button>`).join("")}</div>
 </div>
       ${next ? `<p class="hint">Danach: ${next}</p>` : ""}`;
@@ -339,14 +339,14 @@ function cook() {
   const side = SIDES[d.side];
   const halalItems = Object.keys(d.ing).filter(k => ING[k][1] === "halal");
   return `<section class="week" style="--sauce:${d.sauce}">
-    <div class="head"><span class="bowl"></span><div><div class="eyebrow">Diese Woche</div><h2>${esc(d.name)}</h2>
+    <div class="head"><span class="bowl"></span><div><div class="eyebrow">Angefragt · bis nächste Woche vorkochen</div><h2>${esc(d.name)}</h2>
       <p style="color:var(--fg);margin-block:2px 4px">${esc(d.info)}</p>
       <p>${PORTIONS} Portionen · ${d.min} Min · ${HEAT[d.heat]} · ${TYPES[d.type]}</p></div></div>
     <div class="status">${steps.map((s, i) => `<span class="step ${i <= si ? "on" : ""}">${L[s]}</span>`).join("")}<span class="step">Übergeben</span></div>
     ${side ? `<label class="switch"><span>${side[2]} mitkochen<small>${week().side_on ? `${side[1]} g, kommt mit in die Boxen` : "Macht die andere Person selbst dazu"}</small></span><input type="checkbox" id="side" ${week().side_on ? "checked" : ""}></label>` : ""}
   </section>
   ${halalItems.length ? `<div class="note"><b>Halal-Fleisch extra besorgen</b><span>${halalItems.map(k => `${fmt(k, d.ing[k])} ${esc(ING[k][0].replace(" (halal)", ""))}`).join(", ")}. Gibt es nicht bei EDEKA.</span></div>` : ""}
-  ${next ? `<p class="hint">Danach gewünscht: ${next}</p>` : ""}
+  ${next ? `<p class="hint">Danach angefragt: ${next}</p>` : ""}
   <div class="tabs" role="group" aria-label="Ansicht">
     <button data-ctab="einkauf" aria-pressed="${ui.cookTab === "einkauf"}">Einkaufsliste</button>
     <button data-ctab="kochen" aria-pressed="${ui.cookTab === "kochen"}">Rezept</button></div>
@@ -389,7 +389,7 @@ function cookBar() {
   const w = queue()[0];
   if (!w || !wishDish(w)) return "";
   const st = week().status;
-  if (st === "gewuenscht") return `<button class="cta" id="bought" ${ui.busy ? "disabled" : ""}><span>Einkauf erledigt</span><span class="pill">sperrt den Wunsch</span></button>`;
+  if (st === "gewuenscht") return `<button class="cta" id="bought" ${ui.busy ? "disabled" : ""}><span>Einkauf erledigt</span><span class="pill">sperrt die Anfrage</span></button>`;
   if (st === "eingekauft") return `<button class="cta" id="cooked" ${ui.busy ? "disabled" : ""}><span>Gekocht & eingefroren</span><span class="pill">${PORTIONS} Boxen</span></button>`;
   const free = freeSlots(freezer());
   return `<button class="cta" id="handover" ${ui.busy ? "disabled" : ""}><span>Übergeben</span><span class="pill">${free >= PORTIONS ? `Platz für ${free}` : `nur ${Math.max(free, 0)} Plätze frei`}</span></button>`;
@@ -401,10 +401,10 @@ function on(sel, fn, ev = "click") { document.querySelectorAll(sel).forEach(el =
 
 function toggleWish(id) {
   const i = qIndex(id), d = BY[id];
-  if (i === 0 && locked()) return toast("Für diese Woche ist schon eingekauft.");
-  if (i >= 0) return act(() => api.removeWish(queue()[i].id), { ok: `${d.name} entfernt`, notify: `Wunsch entfernt: ${d.name}` });
+  if (i === 0 && locked()) return toast("Dafür ist schon eingekauft.");
+  if (i >= 0) return act(() => api.removeWish(queue()[i].id), { ok: `Anfrage zurückgezogen`, notify: `Anfrage zurückgezogen: ${d.name}` });
   const pos = queue().length;
-  act(() => api.addWish(id), { ok: `Gewünscht: ${weekLabel(pos)}`, notify: `Neuer Wunsch (${weekLabel(pos)}): ${d.name}` });
+  act(() => api.addWish(id), { ok: pos === 0 ? "Angefragt. Wird als Nächstes gekocht." : `Angefragt (Nr. ${pos + 1})`, notify: `Neue Anfrage: ${d.name}. Bitte bis nächste Woche vorkochen.` });
 }
 
 function bind() {
@@ -493,15 +493,15 @@ function bind() {
   on("#surprise", () => {
     const picks = [...ui.picked], pos = queue().length;
     ui.picked = []; ui.tab = "start";
-    act(() => api.addSurprise(picks), { ok: `Gewünscht: ${weekLabel(pos)}`, notify: `Überraschungs-Wunsch (${weekLabel(pos)}): etwas mit ${picks.join(" + ")}` });
+    act(() => api.addSurprise(picks), { ok: pos === 0 ? "Angefragt. Wird als Nächstes gekocht." : `Angefragt (Nr. ${pos + 1})`, notify: `Neue Anfrage: etwas mit ${picks.join(" + ")}. Bitte bis nächste Woche vorkochen.` });
   });
   on("[data-del]", e => {
     const w = queue().find(x => x.id === e.currentTarget.dataset.del), name = wishDish(w)?.name || "Überraschung";
-    act(() => api.removeWish(w.id), { ok: `${name} entfernt`, notify: `Wunsch entfernt: ${name}` });
+    act(() => api.removeWish(w.id), { ok: "Anfrage zurückgezogen", notify: `Anfrage zurückgezogen: ${name}` });
   });
   on("[data-take]", e => act(() => api.takePortion(e.currentTarget.dataset.take), {
     ok: () => `Guten Appetit! Noch ${freezerCount(freezer()) - 1} Boxen.`,
-    notify: () => freezerCount(freezer()) - 1 <= 1 && queue().length === 0 ? "Gefrierfach fast leer und noch kein Wunsch offen." : null,
+    notify: () => freezerCount(freezer()) - 1 <= 1 && queue().length === 0 ? "Gefrierfach fast leer und keine Anfrage offen." : null,
   }));
   on("#edit-freezer", () => { ui.editFreezer = !ui.editFreezer; render(); });
   on("[data-adj]", e => act(() => api.adjustPortion(e.currentTarget.dataset.adj, +e.currentTarget.dataset.n)));
@@ -516,9 +516,9 @@ function bind() {
   on("#bought", () => act(() => api.setWeek({ status: "eingekauft" }), { notify: `Eingekauft für ${wishDish(queue()[0]).name}.` }).then(() => { ui.cookTab = "kochen"; render(); }));
   on("#cooked", () => act(() => api.setWeek({ status: "gekocht" }), { notify: `${wishDish(queue()[0]).name} ist gekocht und eingefroren.` }));
   on("#handover", () => {
-    const d = wishDish(queue()[0]), last = queue().length <= 1;
+    const d = wishDish(queue()[0]);
     act(() => api.handover(), {
-      ok: () => { if (last) setTimeout(() => api.notify(REMINDER), 1500); return "Übergeben. Gefrierfach aktualisiert."; },
+      ok: "Übergeben. Gefrierfach aktualisiert.",
       notify: `${PORTIONS} Boxen ${d.name} sind da. Ab ins Gefrierfach!`,
     });
   });
