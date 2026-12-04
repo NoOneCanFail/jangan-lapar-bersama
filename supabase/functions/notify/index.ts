@@ -82,14 +82,17 @@ Deno.serve(async req => {
   const { data: subs } = await admin.from("push_subscriptions").select("id, endpoint, p256dh, auth").in("user_id", ids);
   const payload = JSON.stringify({ title: "Jangan Lapar Bersama", body: text });
   let sent = 0;
+  const failed: number[] = []; // nur Statuscodes der Push-Dienste, zur Fehlersuche
   await Promise.all((subs ?? []).filter(s => knownPushService(s.endpoint)).map(async s => {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24 });
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
+      failed.push(code ?? 0);
+      if (code && code !== 404 && code !== 410) console.error("push", code, String((e as { body?: string }).body ?? "").slice(0, 200));
       if (code === 404 || code === 410) await admin.from("push_subscriptions").delete().eq("id", s.id); // Abo abgelaufen
     }
   }));
-  return json(200, { sent });
+  return json(200, { sent, failed });
 });
