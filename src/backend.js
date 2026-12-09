@@ -64,6 +64,7 @@ export function supabaseBackend() {
     },
     async createHousehold(role) { return must(await sb.rpc("create_household", { p_role: role })); },
     async renewCode() { return must(await sb.rpc("renew_pair_code")); },
+    async leaveHousehold() { must(await sb.rpc("leave_household")); me = null; },
     async join(code) {
       const r = must(await sb.rpc("join_household", { p_code: code }));
       if (r === "ungueltig") throw new Error("Code ungültig oder abgelaufen.");

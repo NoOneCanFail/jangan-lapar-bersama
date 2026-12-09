@@ -168,12 +168,15 @@ function waitingScreen() {
   return `<div class="screen">
     ${brand()}
     <h1>Fast geschafft</h1>
-    <p class="lead">Schick diesen Code an die andere Person. Sie meldet sich in ihrer App an und tippt „Ich habe schon einen Code“.</p>
+    <p class="lead">Schick diesen Code an die andere Person. Sie tippt in ihrer App auf „Ich habe schon einen Code“ und gibt ihn ein. Sie wählt selbst <b>keine</b> Rolle.</p>
     ${m.pairExpired ? `<p class="err">Der Code ist abgelaufen.</p><button class="cta" id="renew"><span>Neuen Code erzeugen</span></button>`
       : `<div class="bigcode" id="bigcode">${esc(prettyPairCode(m.pairCode))}</div>
          <button class="ghost full" id="copy-code">Code kopieren</button>
          <p class="muted">Gültig 24 Stunden. Du bist eingetragen als: <b>${m.me.role === "koch" ? "kocht" : "wünscht sich das Essen"}</b>.</p>`}
     <p class="muted">Diese Seite wechselt automatisch, sobald ihr verbunden seid. <button class="link" id="check-now">Jetzt prüfen</button></p>
+    <div class="card"><h3>Die andere Person hat auch schon einen Code?</h3>
+      <p class="muted">Dann habt ihr beide eine Rolle gewählt. Eine von euch tippt hier, gibt danach den Code der anderen Person ein und bekommt automatisch die andere Rolle.</p>
+      <button class="ghost full" id="leave-join">Ich habe stattdessen einen Code</button></div>
   </div>`;
 }
 
@@ -448,7 +451,16 @@ function bind() {
     } catch (err) { ui.busy = false; ui.error = friendly(err); render(); }
   }, "submit");
   on("#renew", () => act(async () => { await api.renewCode(); ui.member = await api.membership(); }));
-  on("#check-now", () => refresh());
+  on("#check-now", async () => {
+    await refresh();
+    if (ui.screen === "waiting") toast("Noch nicht verbunden. Die andere Person muss deinen Code eingeben.");
+  });
+  on("#leave-join", async () => {
+    ui.busy = true;
+    try { unsubscribe(); await api.leaveHousehold(); ui.member = await api.membership(); ui.screen = "join"; ui.error = ""; render(); document.getElementById("pair")?.focus(); }
+    catch (e) { toast(friendly(e)); }
+    ui.busy = false;
+  });
   on("#copy-code", async () => {
     const code = prettyPairCode(ui.member.pairCode);
     try { await navigator.clipboard.writeText(code); toast("Code kopiert"); }

@@ -83,6 +83,10 @@ try:
     ok("A sieht beide Mitglieder", "select string_agg(role, ',' order by role) from public.members", A, "esser,koch")
     denied("renew nicht möglich, wenn schon zu zweit", "select public.renew_pair_code()", A, "schon zu zweit")
     ok("C legt eigenen Haushalt an", "select length(public.create_household('koch'))", C, "8")
+    ok("C (allein) kann Haushalt wieder verlassen", "select public.leave_household(); select coalesce(public.my_household()::text, 'keiner')", C, "keiner")
+    denied("anon kann nicht verlassen", "select public.leave_household()", "anon", "permission denied")
+    denied("A (zu zweit) kann Haushalt nicht verlassen", "select public.leave_household()", A, "schon zu zweit")
+    ok("C legt wieder eigenen Haushalt an", "select length(public.create_household('koch'))", C, "8")
 
     print("Direktzugriffe gesperrt")
     denied("Haushalt direkt anlegen", "insert into public.households default values", A, "permission denied")
