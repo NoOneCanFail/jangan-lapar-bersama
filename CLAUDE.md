@@ -8,6 +8,7 @@ Web-App (PWA) fürs Vorkochen zu zweit. Was die App tut, die Einrichtung und das
 - `src/main.js`: Der Zustand liegt in `ui`. `render()` baut den ganzen Bildschirm als HTML-Text neu, danach hängt `bind()` die Ereignisse an. Alles, was von Personen kommt, durch `esc()` schicken.
 - Aktionen laufen über `act(fn, { ok, notify })`: ausführen, Hinweis zeigen, Push an die andere Person, neu laden.
 - `src/backend.js`: `supabaseBackend()` und `demoBackend()` haben dieselbe Schnittstelle. Neue Funktionen immer in beiden ergänzen.
+- `src/checks.js`: Haken der Einkaufsliste. Sie erscheinen sofort und werden im Hintergrund gespeichert, deshalb nicht über `act()`, das während einer laufenden Aktion weitere Eingaben ignoriert.
 - `src/logic.js`: reine Funktionen, getestet in `tests/logic.test.js`.
 - `src/data.js`: Gerichte, Zutaten und Gänge. Gerichte-IDs stehen auch in der Datenbank, deshalb vorhandene IDs nicht umbenennen.
 
@@ -45,5 +46,6 @@ npm run dev       # dann http://localhost:5173/?demo
 
 ## Fehlersuche
 
+- GitHub schaltet geplante Workflows in öffentlichen Repositories nach 60 Tagen ohne Aktivität ab. Läuft „Datenbank wach halten“ nicht mehr, unter Actions wieder einschalten.
 - „Datenbank wach halten“ meldet `Could not resolve host`: Das Supabase-Projekt ist pausiert oder gelöscht. Im Supabase-Dashboard nachsehen und wiederherstellen.
 - „Supabase einrichten“ meldet `401 Invalid access token`: Der Token ist abgelaufen oder gelöscht. Neuen Token als Secret hinterlegen und den Workflow erneut starten.

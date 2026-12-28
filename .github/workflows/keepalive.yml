@@ -1,10 +1,11 @@
 name: Datenbank wach halten
 
 # Kostenlose Supabase-Projekte pausieren nach 7 Tagen ohne Aktivität.
-# Dieser Job ruft alle 3 Tage eine harmlose Funktion auf.
+# Supabase empfiehlt einige Anfragen pro Tag, alle 3 Tage reichte im Dezember 2026 nicht.
+# Dieser Job ruft deshalb alle 4 Stunden eine harmlose Funktion auf.
 on:
   schedule:
-    - cron: "17 5 */3 * *"
+    - cron: "17 */4 * * *"
   workflow_dispatch:
 
 permissions:

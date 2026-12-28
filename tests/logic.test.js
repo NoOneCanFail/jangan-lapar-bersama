@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ING, DISHES, BY, SIDES, INFO, AISLES } from "../src/data.js";
-import { score, ranked, needs, shoppingGroups, fmt, packHint, expiryDate, wishDish, cleanOtp, cleanPairCode, validEmail, esc } from "../src/logic.js";
+import { score, ranked, needs, shoppingGroups, fmt, packHint, expiryDate, shortDate, wishDish, cleanOtp, cleanPairCode, validEmail, esc } from "../src/logic.js";
 
 describe("Gerichte-Daten", () => {
   it("hat mindestens 60 Gerichte mit eindeutigen IDs", () => {
@@ -75,6 +75,11 @@ describe("Gefrierfach und Wünsche", () => {
   it("Fisch hält 1 Monat, Fleisch 3 Monate", () => {
     expect(expiryDate("kari-ikan", "2026-11-24").getMonth()).toBe(11);
     expect(expiryDate("rendang", "2026-11-24").getMonth()).toBe(1);
+  });
+  it("Haltbarkeit rutscht am Monatsende nicht in den übernächsten Monat", () => {
+    expect(shortDate(expiryDate("kari-ikan", "2027-01-31"))).toBe("28.02.");
+    expect(shortDate(expiryDate("rendang", "2026-11-30"))).toBe("28.02.");
+    expect(shortDate(expiryDate("kari-ikan", "2026-12-28"))).toBe("28.01.");
   });
   it("Überraschung hat erst nach Auswahl ein Gericht, unbekannte IDs werden ignoriert", () => {
     expect(wishDish({ kind: "surprise", picks: ["Kokos"], chosen_dish_id: null })).toBeNull();

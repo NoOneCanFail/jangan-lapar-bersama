@@ -3,6 +3,7 @@ import { ING, SIDES, PICKS, SOUPS, DISHES, BY } from "./data.js";
 
 export const PORTIONS = 5;
 export const FREEZER_CAP = 5;
+export const MAX_PICKS = 5; // so viele Zutaten erlaubt auch die Datenbank je Überraschung
 export const HEAT = ["mild", "leicht", "mittel", "scharf"];
 
 export function esc(s) {
@@ -69,7 +70,9 @@ export function packHint(k, q) {
 export function expiryDate(dishId, frozenOn) {
   const d = BY[dishId];
   const x = new Date(frozenOn + "T12:00:00");
+  const day = x.getDate();
   x.setMonth(x.getMonth() + (d && (d.type === "fisch" || d.type === "meer") ? 1 : 3));
+  if (x.getDate() !== day) x.setDate(0); // 31.01. + 1 Monat = Ende Februar, nicht Anfang März
   return x;
 }
 
