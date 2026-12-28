@@ -6,9 +6,10 @@ const REMINDER = "Give food";
 import { AISLES, CUISINES, TYPES, SIDES, DISHES, BY, ING, PICKS, SOUPS, mainIng } from "./data.js";
 import {
   esc, ranked, shoppingGroups, fmt, packHint, expiryDate, shortDate, queueLabel, wishDish,
-  freezerCount, freeSlots, validEmail, cleanPairCode, prettyPairCode, PORTIONS, FREEZER_CAP, HEAT,
+  freezerCount, freeSlots, validEmail, cleanPairCode, prettyPairCode, PORTIONS, FREEZER_CAP, MAX_PICKS, HEAT,
 } from "./logic.js";
-import { isDemo, supabaseBackend, demoBackend, friendly } from "./backend.js";
+import { createChecks } from "./checks.js";
+import { isDemo, supabaseBackend, demoBackend, friendly, isOffline } from "./backend.js";
 import { registerServiceWorker, pushStatus, enablePush, disablePush, isIOS, isStandalone } from "./push.js";
 
 // Schutz gegen Clickjacking: GitHub Pages kann den Header "frame-ancestors" nicht setzen,
@@ -28,7 +29,7 @@ const $sheet = document.getElementById("sheet");
 const ui = {
   screen: "loading", email: "", authMode: "login", error: "", busy: false,
   tab: "start", cookTab: "einkauf", filter: "Alle", picked: [], sheet: null, editFreezer: false,
-  member: null, data: null, push: null,
+  member: null, data: null, push: null, loadedAt: null, loadError: "",
 };
 try { Object.assign(ui, JSON.parse(localStorage.getItem("jlb-ui") || "{}"), { screen: "loading", busy: false, sheet: null }); } catch { /* egal */ }
 const remember = () => { try { localStorage.setItem("jlb-ui", JSON.stringify({ tab: ui.tab, cookTab: ui.cookTab, filter: ui.filter, email: ui.email })); } catch { /* egal */ } };
@@ -36,9 +37,15 @@ const remember = () => { try { localStorage.setItem("jlb-ui", JSON.stringify({ t
 /* ------------------------------------------------------------------ Ablauf */
 
 let unsubscribe = () => {};
-async function boot() {
+function boot() {
   if (!import.meta.env.VITE_EMBED) registerServiceWorker();
-  const session = await api.session().catch(() => null);
+  return start();
+}
+
+async function start() {
+  ui.screen = "loading"; render();
+  let session = null;
+  try { session = await api.session(); } catch (e) { if (isOffline(e)) return showOffline(); }
   if (!session) { ui.screen = "email"; return render(); }
   await afterLogin();
 }
@@ -46,7 +53,10 @@ async function boot() {
 async function afterLogin() {
   try {
     ui.member = await api.membership();
-  } catch (e) { ui.screen = "email"; ui.error = friendly(e); return render(); }
+  } catch (e) {
+    if (isOffline(e)) return showOffline(); // nicht abgemeldet, nur nicht erreichbar
+    ui.screen = "email"; ui.error = friendly(e); return render();
+  }
   if (!ui.member.me) { ui.screen = "pair"; return render(); }
   unsubscribe(); unsubscribe = api.subscribe(() => refresh());
   if (!ui.member.partner) { ui.screen = "waiting"; return render(); }
@@ -54,18 +64,42 @@ async function afterLogin() {
   await refresh();
 }
 
+function showOffline() { ui.screen = "offline"; render(); }
+function retryIfOffline() { if (ui.screen === "offline") start(); }
+
 async function refresh() {
   if (ui.screen === "waiting") {
     ui.member = await api.membership().catch(() => ui.member);
     if (ui.member?.partner) { ui.screen = "app"; } else return render();
   }
   if (ui.screen !== "app" && ui.screen !== "settings") return;
-  try { ui.data = await api.load(); } catch (e) { toast(friendly(e)); }
+  const token = checks.token();
+  try {
+    ui.data = await api.load();
+    checks.loaded(token, ui.data.week.checked);
+    ui.loadedAt = new Date(); ui.loadError = "";
+  } catch (e) {
+    // Ohne Daten nie eine leere App zeigen: das sähe aus wie "keine Anfrage".
+    if (!ui.data) return showOffline();
+    ui.loadError = friendly(e);
+  }
   render();
 }
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden && ui.member?.me) refresh(); });
-api.onAuth(session => { if (!session && !["email", "loading"].includes(ui.screen)) { ui.screen = "email"; render(); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (ui.screen === "offline") retryIfOffline(); else if (ui.member?.me) refresh();
+});
+addEventListener("online", () => { checks.flush(); if (ui.screen === "offline") retryIfOffline(); else if (ui.member?.me) refresh(); });
+api.onAuth(session => { if (!session && !["email", "loading", "offline"].includes(ui.screen)) { ui.screen = "email"; render(); } });
+
+const checks = createChecks({
+  save: checked => api.setWeek({ checked }),
+  onError(e) {
+    if (isOffline(e)) { toast("Keine Verbindung. Haken werden gespeichert, sobald das Netz wieder da ist."); return true; }
+    toast(friendly(e)); setTimeout(refresh); return false;
+  },
+});
 
 /** Führt eine Aktion aus, zeigt Fehler verständlich an und lädt danach neu. */
 async function act(fn, { ok, notify } = {}) {
@@ -106,7 +140,7 @@ function render() {
   $bar.innerHTML = ""; $sheet.innerHTML = "";
   const s = ui.screen;
   $app.innerHTML = s === "loading" ? `<div class="screen"><p class="muted">Lädt …</p></div>`
-    : s === "email" ? emailScreen() : s === "pair" ? pairScreen()
+    : s === "offline" ? offlineScreen() : s === "email" ? emailScreen() : s === "pair" ? pairScreen()
     : s === "join" ? joinScreen() : s === "waiting" ? waitingScreen() : s === "settings" ? settingsScreen() : appScreen();
   if (s === "app") {
     $bar.innerHTML = role() === "koch" ? cookBar() : "";
@@ -116,6 +150,19 @@ function render() {
 }
 
 const brand = sub => `<div class="brand"><h1>Jangan Lapar Bersama</h1>${sub ? `<small>${sub}</small>` : ""}</div>`;
+
+/* ---------- Keine Verbindung ---------- */
+function offlineScreen() {
+  return `<div class="screen">
+    ${brand()}
+    <h1>Keine Verbindung</h1>
+    <p class="lead">Die App erreicht den Server gerade nicht. Deine Anfragen und das Gefrierfach sind nicht weg, sie können nur nicht geladen werden.</p>
+    <button class="cta" id="retry"><span>Noch mal versuchen</span></button>
+    <p class="muted">Geht dein Internet sonst? Dann ist vielleicht die Datenbank pausiert. Sag der Person Bescheid, die die App eingerichtet hat.</p>
+  </div>`;
+}
+const loadErrorNote = () => ui.loadError ? `<div class="note" role="status"><span>${esc(ui.loadError)} Du siehst den Stand von ${
+  ui.loadedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr.</span><button class="ghost" id="reload">Neu laden</button></div>` : "";
 
 /* ---------- Login ---------- */
 function emailScreen() {
@@ -222,6 +269,7 @@ function appScreen() {
       : `<div class="rolechip">${r === "koch" ? "Du kochst" : "Du wünschst dir das Essen"}</div>`}
   </header>
   ${inbox.map((m, i) => `<div class="push" role="status"><span class="ico" aria-hidden="true">${ICON_SVG}</span><span class="t"><small>${esc(m.at)}</small>${esc(m.t)}</span><button data-read="${i}">OK</button></div>`).join("")}
+  ${loadErrorNote()}
   ${r === "koch" ? cook() : eater()}
   ${api.demo ? `<div class="footer"><span>Beispieldaten</span><span><button class="link" id="reset-ex">Beispiel laden</button> · <button class="link" id="reset-empty">Alles leeren</button></span></div>` : ""}`;
 }
@@ -272,7 +320,7 @@ function overview() {
 function dishCard(d) {
   const i = qIndex(d.id);
   return `<button class="dish" data-info="${d.id}" aria-pressed="${i >= 0}" style="--sauce:${d.sauce}">
-    <span class="tick" aria-hidden="true">${i >= 0 ? (i === 0 ? "Diese W." : `W+${i}`) : ""}</span>
+    <span class="tick" aria-hidden="true">${i >= 0 ? `Nr. ${i + 1}` : ""}</span>
     <span class="bowl"></span><h3>${esc(d.name)}</h3><span class="de">${esc(d.de)}</span>
     <span class="meta"><span>${d.min} Min</span>${heat(d.heat)}</span>
     <span class="meta"><span class="type ${d.type}">${TYPES[d.type]}</span></span></button>`;
@@ -294,7 +342,7 @@ function dishGrid() {
 
 function ingredientPick() {
   const r = ranked(ui.picked);
-  return `<p class="hint">Worauf hast du Lust? Tippe 1–3 Sachen an.</p>
+  return `<p class="hint">Worauf hast du Lust? Tippe bis zu ${MAX_PICKS} Sachen an.</p>
   <div class="chips">${PICKS.map(([p]) => `<button class="chip" data-pick="${esc(p)}" aria-pressed="${ui.picked.includes(p)}">${esc(p)}</button>`).join("")}</div>
   ${ui.picked.length ? `<div class="sectionlabel">Passende Gerichte (${r.length})</div>
     ${r.length ? `<div class="list">${r.slice(0, 8).map(({ d, s }) => {
@@ -327,7 +375,7 @@ function sheetHTML(d) {
 /* ---------- Kochende Person ---------- */
 function cook() {
   const q = queue(), w = q[0];
-  if (!w) return `<div class="empty" style="margin-top:6px"><b>Gerade keine Anfrage</b>Im Gefrierfach sind ${freezerCount(freezer())} Boxen.<button class="ghost" id="nudge">„Give food“ senden senden</button></div>`;
+  if (!w) return `<div class="empty" style="margin-top:6px"><b>Gerade keine Anfrage</b>Im Gefrierfach sind ${freezerCount(freezer())} Boxen.<button class="ghost" id="nudge">„Give food“ senden</button></div>`;
   const d = wishDish(w);
   const steps = ["gewuenscht", "eingekauft", "gekocht"], L = { gewuenscht: "Angefragt", eingekauft: "Eingekauft", gekocht: "Gekocht" };
   const si = steps.indexOf(week().status);
@@ -346,6 +394,7 @@ function cook() {
       <p style="color:var(--fg);margin-block:2px 4px">${esc(d.info)}</p>
       <p>${PORTIONS} Portionen · ${d.min} Min · ${HEAT[d.heat]} · ${TYPES[d.type]}</p></div></div>
     <div class="status">${steps.map((s, i) => `<span class="step ${i <= si ? "on" : ""}">${L[s]}</span>`).join("")}<span class="step">Übergeben</span></div>
+    ${si > 0 ? `<button class="link undo" id="undo-status">Rückgängig: doch noch nicht ${si === 1 ? "eingekauft" : "gekocht"}</button>` : ""}
     ${side ? `<label class="switch"><span>${side[2]} mitkochen<small>${week().side_on ? `${side[1]} g, kommt mit in die Boxen` : "Macht die andere Person selbst dazu"}</small></span><input type="checkbox" id="side" ${week().side_on ? "checked" : ""}></label>` : ""}
   </section>
   ${halalItems.length ? `<div class="note"><b>Halal-Fleisch extra besorgen</b><span>${halalItems.map(k => `${fmt(k, d.ing[k])} ${esc(ING[k][0].replace(" (halal)", ""))}`).join(", ")}. Gibt es nicht bei EDEKA.</span></div>` : ""}
@@ -358,7 +407,7 @@ function cook() {
 
 function shopping(d) {
   const { totals: t, groups } = shoppingGroups(d, week().side_on, Object.keys(AISLES));
-  const checked = week().checked || {};
+  const checked = checks.current();
   const row = k => {
     const [name, , , av, note] = ING[k], c = !!checked[k], h = packHint(k, t[k]);
     const showNote = av === "check" || (note && ["mozzarella", "bruehe", "h_schenkel", "basilikum"].includes(k));
@@ -366,12 +415,17 @@ function shopping(d) {
       <span class="n"><div>${esc(name)}${av === "check" ? '<span class="badge">vor Ort prüfen</span>' : ""}</div>${showNote ? `<small>${esc(note)}</small>` : ""}</span>
       <span class="q">${fmt(k, t[k])}${h ? `<small>${h}</small>` : ""}</span></label>`;
   };
-  const left = Object.keys(t).filter(k => ING[k][1] !== "vorrat" && !checked[k]).length;
-  return `<p class="hint">${left ? `Noch ${left} Sachen offen.` : "Alles im Korb."} Sortiert nach Gängen. Das EDEKA-Sortiment ist eine Annahme.</p>
+  return `<p class="hint"><span id="left">${leftText(d)}</span> Sortiert nach Gängen. Das EDEKA-Sortiment ist eine Annahme.</p>
   ${groups.filter(g => g.aisle !== "vorrat").map(g => g.aisle === "halal"
     ? `<section class="aisle halal"><h3>${AISLES.halal}</h3><p class="sub">Nicht bei EDEKA. Vorher besorgen.</p>${g.items.map(row).join("")}</section>`
     : `<section class="aisle"><h3>${AISLES[g.aisle]}</h3>${g.items.map(row).join("")}</section>`).join("")}
   ${groups.find(g => g.aisle === "vorrat") ? `<details class="pantry"><summary>Gewürze & Vorrat <small>· meist zu Hause</small></summary>${groups.find(g => g.aisle === "vorrat").items.map(row).join("")}</details>` : ""}`;
+}
+
+function leftText(d) {
+  const t = shoppingGroups(d, week().side_on, Object.keys(AISLES)).totals, checked = checks.current();
+  const left = Object.keys(t).filter(k => ING[k][1] !== "vorrat" && !checked[k]).length;
+  return left ? `Noch ${left} ${left === 1 ? "Sache" : "Sachen"} offen.` : "Alles im Korb.";
 }
 
 function recipe(d) {
@@ -411,6 +465,9 @@ function toggleWish(id) {
 }
 
 function bind() {
+  on("#retry", () => start());
+  on("#reload", () => refresh());
+
   // Login
   on("#f-login", async e => {
     e.preventDefault();
@@ -428,7 +485,7 @@ function bind() {
   }, "submit");
   on("#mode-signup", () => { ui.authMode = "signup"; ui.error = ""; render(); });
   on("#mode-login", () => { ui.authMode = "login"; ui.error = ""; render(); });
-  on("#logout", async () => { unsubscribe(); await disablePush(api); await api.signOut(); ui.member = null; ui.data = null; ui.authMode = "login"; ui.error = ""; ui.screen = "email"; render(); });
+  on("#logout", async () => { unsubscribe(); await disablePush(api); await api.signOut(); ui.member = null; ui.data = null; ui.loadError = ""; checks.reset(); ui.authMode = "login"; ui.error = ""; ui.screen = "email"; render(); });
 
   // Koppeln
   on("[data-create]", async e => {
@@ -500,12 +557,12 @@ function bind() {
       if (p === "Mild") a = a.filter(x => x !== "Scharf");
       if (p === "Scharf") a = a.filter(x => x !== "Mild");
     }
+    if (a.length > MAX_PICKS) return toast(`Höchstens ${MAX_PICKS} Zutaten. Tippe erst eine andere weg.`);
     ui.picked = a; render();
   });
   on("#surprise", () => {
     const picks = [...ui.picked], pos = queue().length;
-    ui.picked = []; ui.tab = "start";
-    act(() => api.addSurprise(picks), { ok: pos === 0 ? "Angefragt. Wird als Nächstes gekocht." : `Angefragt (Nr. ${pos + 1})`, notify: `Neue Anfrage: etwas mit ${picks.join(" + ")}. Bitte bis nächste Woche vorkochen.` });
+    act(async () => { await api.addSurprise(picks); ui.picked = []; ui.tab = "start"; }, { ok: pos === 0 ? "Angefragt. Wird als Nächstes gekocht." : `Angefragt (Nr. ${pos + 1})`, notify: `Neue Anfrage: etwas mit ${picks.join(" + ")}. Bitte bis nächste Woche vorkochen.` });
   });
   on("[data-del]", e => {
     const w = queue().find(x => x.id === e.currentTarget.dataset.del), name = wishDish(w)?.name || "Überraschung";
@@ -524,12 +581,24 @@ function bind() {
     act(() => api.chooseSurprise(id, dish), { notify: `Überraschung gewählt: ${dishName(dish)}` });
   });
   on("#side", e => act(() => api.setWeek({ side_on: e.target.checked })), "change");
-  on("[data-check]", e => act(() => api.setWeek({ checked: { ...(week().checked || {}), [e.target.dataset.check]: e.target.checked } })), "change");
+  on("[data-check]", e => {
+    const box = e.target;
+    checks.set(box.dataset.check, box.checked);
+    box.closest(".item").classList.toggle("done", box.checked);
+    document.getElementById("left").textContent = leftText(wishDish(queue()[0]));
+  }, "change");
+  on("#undo-status", () => {
+    const back = week().status === "gekocht" ? "eingekauft" : "gewuenscht", name = wishDish(queue()[0]).name;
+    act(() => api.setWeek({ status: back }), {
+      ok: "Rückgängig gemacht",
+      notify: `Korrektur: ${name} ist doch noch nicht ${back === "eingekauft" ? "gekocht" : "eingekauft"}.`,
+    });
+  });
   on("#bought", () => act(() => api.setWeek({ status: "eingekauft" }), { notify: `Eingekauft für ${wishDish(queue()[0]).name}.` }).then(() => { ui.cookTab = "kochen"; render(); }));
   on("#cooked", () => act(() => api.setWeek({ status: "gekocht" }), { notify: `${wishDish(queue()[0]).name} ist gekocht und eingefroren.` }));
   on("#handover", () => {
     const d = wishDish(queue()[0]);
-    act(() => api.handover(), {
+    act(async () => { await checks.flush(); await api.handover(); checks.reset(); }, {
       ok: "Übergeben. Gefrierfach aktualisiert.",
       notify: `${PORTIONS} Boxen ${d.name} sind da. Ab ins Gefrierfach!`,
     });

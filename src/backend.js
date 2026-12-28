@@ -2,7 +2,7 @@
 //  - supabaseBackend(): echte Daten, Login per E-Mail-Code, Live-Updates
 //  - demoBackend(): alles lokal im Browser, beide Rollen umschaltbar (zum Ausprobieren)
 import { createClient } from "@supabase/supabase-js";
-import { PORTIONS } from "./logic.js";
+import { PORTIONS, MAX_PICKS } from "./logic.js";
 
 export const config = {
   url: import.meta.env.VITE_SUPABASE_URL,
@@ -11,10 +11,15 @@ export const config = {
 };
 export const isDemo = !!import.meta.env.VITE_EMBED || !config.url || !config.key || new URLSearchParams(location.search).has("demo");
 
+/** Server nicht erreichbar (kein Netz oder Datenbank pausiert), im Unterschied zu einer Ablehnung. */
+export function isOffline(err) {
+  return err?.name === "AuthRetryableFetchError" || /fetch|network|failed to|load failed/i.test(err?.message || String(err || ""));
+}
+
 /** Fehlermeldungen für Menschen. Eigene Meldungen der Datenbank (auf Deutsch) werden durchgereicht. */
 export function friendly(err) {
   const m = err?.message || String(err || "");
-  if (/fetch|network|Failed to/i.test(m)) return "Keine Verbindung. Bitte Internet prüfen und noch mal versuchen.";
+  if (isOffline(err)) return "Keine Verbindung. Bitte Internet prüfen und noch mal versuchen.";
   if (/rate limit|too many/i.test(m)) return "Zu viele Versuche. Bitte ein paar Minuten warten.";
   if (/invalid login credentials/i.test(m)) return "E-Mail oder Passwort stimmt nicht.";
   if (/already registered|already exists/i.test(m)) return "Für diese E-Mail gibt es schon ein Konto. Melde dich an.";
@@ -163,7 +168,11 @@ export function demoBackend() {
     reset(empty) { s = demoExample(); if (empty) { s.queue = []; s.freezer = []; s.inbox = { koch: [], esser: [] }; } commit(); },
 
     async addWish(dishId) { if (s.queue.length >= 12) fail("Höchstens 12 Anfragen gleichzeitig."); s.queue.push({ id: uid(), kind: "dish", dish_id: dishId }); commit(); },
-    async addSurprise(picks) { s.queue.push({ id: uid(), kind: "surprise", picks, chosen_dish_id: null }); commit(); },
+    async addSurprise(picks) {
+      if (s.queue.length >= 12) fail("Höchstens 12 Anfragen gleichzeitig.");
+      if (picks.length > MAX_PICKS) fail(`Höchstens ${MAX_PICKS} Zutaten.`);
+      s.queue.push({ id: uid(), kind: "surprise", picks, chosen_dish_id: null }); commit();
+    },
     async removeWish(id) {
       if (head()?.id === id && s.week.status !== "gewuenscht") fail("Dafür ist schon eingekauft.");
       s.queue = s.queue.filter(w => w.id !== id); commit();
