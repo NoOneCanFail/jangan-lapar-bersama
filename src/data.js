@@ -1,6 +1,6 @@
 // Gerichte und Sortiment. Alle Rezepte: 5 Portionen, höchstens 60 Minuten, einfrierbar,
 // vegetarisch, mit Fisch/Meeresfrüchten oder mit Halal-Fleisch (separat zu besorgen).
-// Sortiment: Annahme für einen mittelgroßen EDEKA (Bad Dürrenberg). "check" = vor Ort prüfen.
+// Sortiment: Annahme für einen mittelgroßen EDEKA. "check" = vor Ort prüfen.
 
 export const AISLES = {
   halal:"Halal-Fleisch, extra besorgen", gemuese:"Obst & Gemüse", tk:"Tiefkühl", kuehl:"Kühlregal",
